@@ -1,0 +1,10 @@
+<class_libraries>
+  <library path="omni_pursuit_controller">
+    <class name="easynav_tunnel/OmniPursuitController" type="easynav::OmniPursuitController" base_class_type="easynav::ControllerMethodBase">
+      <description>
+      Holonomic (omni/mecanum/swerve) pure pursuit: publishes a lateral velocity as
+      well as a forward one, which the stock differential-drive controllers cannot.
+      </description>
+    </class>
+  </library>
+</class_libraries>

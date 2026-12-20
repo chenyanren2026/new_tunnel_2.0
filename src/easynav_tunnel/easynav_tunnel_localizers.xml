@@ -1,0 +1,6 @@
+<library path="tunnel_tf_localizer">
+  <class name="easynav_tunnel/TfLocalizer" type="easynav::TfLocalizer"
+         base_class_type="easynav::LocalizerMethodBase">
+    <description>Read the robot pose from an external estimator's TF tree.</description>
+  </class>
+</library>

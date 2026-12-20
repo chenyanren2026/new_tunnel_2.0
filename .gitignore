@@ -1,0 +1,11 @@
+build_native/
+build/
+build_core/
+build_gen/
+install/
+log/
+*.exe
+*.o
+*.obj
+*.pyc
+__pycache__/

@@ -1,0 +1,51 @@
+# Bores of the RMUC 2027 field, measured on rmuc_2027.pgm (5 cm cells,
+# origin (-1,-1)) and on rmuc_2027.stl for the roof height.
+#
+#   x0,y0,x1,y1   the bore axis, entry mouth -> exit mouth (map frame, metres)
+#   width         free width between the walls (map cells are coarse: the real
+#                 gap is ~0.75 m, the nominal rulebook value is 0.80 m)
+#   clearance     free height under the roof measured on the STL (99 = open sky)
+#   fold_angle    gimbal_fold command that fits under that roof; measured on the
+#                 folded CAD: -1.00 rad -> 0.411 m, -1.20 -> 0.362, -1.45 -> 0.302
+#   speed_limit   planned speed inside the bore
+tunnels:
+  - id: south
+    x0: 12.60
+    y0: 1.075
+    x1: 15.45
+    y1: 1.075
+    width: 0.75
+    clearance: 0.30
+    fold_angle: -1.45
+    speed_limit: 2.2
+    bidirectional: true
+  - id: north
+    x0: 12.55
+    y0: 14.90
+    x1: 15.35
+    y1: 14.90
+    width: 0.75
+    clearance: 0.30
+    fold_angle: -1.45
+    speed_limit: 2.2
+    bidirectional: true
+  - id: west_road
+    x0: 9.55
+    y0: 8.85
+    x1: 9.55
+    y1: 7.40
+    width: 0.75
+    clearance: 99.0
+    fold_angle: 0.0
+    speed_limit: 2.5
+    bidirectional: true
+  - id: east_road
+    x0: 18.40
+    y0: 8.65
+    x1: 18.40
+    y1: 7.05
+    width: 0.75
+    clearance: 99.0
+    fold_angle: 0.0
+    speed_limit: 2.5
+    bidirectional: true

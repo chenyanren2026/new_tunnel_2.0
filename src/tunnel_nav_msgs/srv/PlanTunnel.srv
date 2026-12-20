@@ -1,0 +1,16 @@
+# Plan through a bore from a given pose (or from the current one when
+# use_current_pose is set). Returns a Nav2-compatible path so the caller can
+# hand the approach segment to FollowPath / RPP / MPPI as it likes.
+string tunnel_id  # 隧道标识
+bool reverse  # 是否交换两端通行方向
+bool use_current_pose  # 是否通过TF获取起点
+float32 exit_lead  # 出口外延距离（米）
+float32 v_exit  # 期望出口速度
+---
+bool success  # 是否成功
+string message  # 可读的状态或原因
+nav_msgs/Path path  # 路径
+float32 duration  # 预计时长（秒）
+float32 length  # 长度（米）
+float32 min_clearance  # 最小间隙（米）
+float32 solve_ms  # 求解耗时（毫秒）

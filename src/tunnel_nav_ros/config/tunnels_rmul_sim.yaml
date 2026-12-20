@@ -1,0 +1,22 @@
+# South passage between the arena boundary at y=0.44 and the platform at y=1.24.
+# The MuJoCo fixture's raised plate underside is at z=0.32.
+tunnels:
+  - id: rmul_south
+    x0: 7.80
+    y0: 0.84
+    x1: 9.80
+    y1: 0.84
+    width: 0.80
+    clearance: 0.32
+    speed_limit: 1.25
+    bidirectional: true
+  # Between the platform at y=7.36 and the outer ledges at y=8.16.
+  - id: rmul_north
+    x0: 2.80
+    y0: 7.76
+    x1: 4.80
+    y1: 7.76
+    width: 0.80
+    clearance: 0.32
+    speed_limit: 1.25
+    bidirectional: true

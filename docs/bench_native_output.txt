@@ -1,0 +1,18 @@
+# tunnel_nav_bench on Ubuntu 24.04 / g++ 13.3.0 / CMake 3.28.3 (2026-12-07)
+# Map: src/tunnel_nav_ros/maps/rmuc_2027.yaml (600x360, 0.05 m)
+# Build: cmake -S src/tunnel_nav_core -B build -DCMAKE_BUILD_TYPE=Release
+#
+configure (map + ESDF 600x360)           3.52 ms
+committed plan [ms]              mean   0.166  p50   0.166  p95   0.171  p99   0.218  max   0.241   (n=200)
+committed plan failures          0/200
+  fail-any: trajectory violates footprint clearance
+  fail-any: trajectory violates footprint clearance
+  fail-any: trajectory violates footprint clearance
+  fail-any: trajectory violates footprint clearance
+plan from anywhere [ms]          mean   1.790  p50   1.192  p95   6.203  p99  10.188  max  10.188   (n=74)
+from-anywhere plan failures      53/74
+timing pass only [ms]            mean   0.072  p50   0.072  p95   0.075  p99   0.077  max   0.078   (n=200)
+tracker.update [us]              mean   0.135  p50   0.133  p95   0.163  p99   0.178  max   0.580   (n=5000)
+trajectory                       352 points, 3.504 s, 7.68 m
+min-snap solve [ms]              mean   0.012  p50   0.011  p95   0.012  p99   0.016  max   0.016   (n=30)
+min-snap successes               0/30 (kkt singular)

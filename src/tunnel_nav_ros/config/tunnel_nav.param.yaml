@@ -1,0 +1,62 @@
+# Parameters of the tunnel navigation node.
+#
+# The map is 600x360 at 5 cm; the robot is 0.60 x 0.70 x 0.441 m and 0.66 x 0.58
+# once the gimbal is folded. Every number below is tied to those two facts --
+# change the footpint first if you change the chassis.
+/**/tunnel_nav:
+  ros__parameters:
+    # frames
+    map_frame: map
+    base_frame: chassis
+    odom_topic: odom
+    # This node streams cmd_vel_tunnel; twist_mux arbitrates it against Nav2's
+    # cmd_vel_nav and is the only publisher of cmd_vel. Do not point this at
+    # cmd_vel directly or the two chains will fight on the wire.
+    cmd_vel_topic: cmd_vel_tunnel
+
+    # gimbal fold (the robot interface in this field)
+    fold_topic: /gimbal_fold/cmd_pos
+    fold_state_topic: /gimbal_fold/state
+    # Held high from FOLDING through EXIT; twist_mux uses it to lock Nav2 out.
+    lock_topic: tunnel_lock
+    fold_timeout: 3.0
+
+    # footprint used for planning and validation (folded robot!)
+    footprint_half_length: 0.30
+    footprint_half_width: 0.33
+    footprint_inscribed: 0.30
+    safety_margin: 0.02
+
+    # speed and dynamics
+    v_max: 2.5
+    a_lat_max: 4.0
+    a_long_max: 3.5
+    a_decel_max: 4.5
+    jerk_max: 25.0
+    yaw_rate_max: 3.0
+
+    # corridor
+    corridor_box_max_half: 0.45
+    corridor_box_overlap: 0.6
+    clearance_weight: 0.5
+    clearance_radius: 0.10
+
+    # tracker
+    kp_lat: 6.0
+    kd_lat: 2.0
+    kp_long: 2.0
+    kp_yaw: 2.0
+    max_lat_cmd: 1.2
+    max_long_cmd: 2.8
+    max_yaw_rate: 3.0
+
+    # gate / commit logic
+    control_rate: 50.0
+    gate_tolerance: 0.30
+    gate_yaw_tolerance: 0.25
+    lateral_abort: 0.13
+    plan_refresh: 0.50
+    max_plan_age: 0.60
+    exit_lead: 3.0
+    v_exit: 1.2
+    use_nav2_for_approach: true

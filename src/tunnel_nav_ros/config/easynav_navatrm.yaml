@@ -1,0 +1,142 @@
+# RMUC 2027 outdoor navigation. Covered bores are executed by TDT.
+# Use the navATRM terrain clouds and the existing map-to-chassis TF.
+/**/system_node:
+  ros__parameters:
+    use_sim_time: false
+    map_frame: map
+    odom_frame: odom
+    robot_frame: chassis
+    robot_footprint_frame: chassis
+    world_frame: map
+    tf_prefix: ''
+    robot_geometry:
+      radius: 0.33
+      inscribed_radius: 0.33
+      height: 0.302
+    position_tolerance: 0.1
+    height_tolerance: 10000.0
+    angle_tolerance: 0.15
+    use_real_time: false
+    rt_freq: 200.0
+    freq: 200.0
+    spin_time_rt: 0.001
+    spin_time_nort: 0.001
+    safety:
+      mode: false
+/**/sensors_node:
+  ros__parameters:
+    use_sim_time: false
+    forget_time: 0.5
+    sensors:
+    - terrain
+    - terrain_ext
+    terrain:
+      topic: terrain_map
+      type: sensor_msgs/msg/PointCloud2
+    terrain_ext:
+      topic: terrain_map_ext
+      type: sensor_msgs/msg/PointCloud2
+/**/maps_manager_node:
+  ros__parameters:
+    use_sim_time: false
+    map_types:
+    - costmap
+    costmap:
+      rt_freq: 10.0
+      freq: 10.0
+      plugin: easynav_costmap_maps_manager/CostmapMapsManager
+      package: tunnel_nav_ros
+      map_path_file: maps/rmuc_2027.yaml
+      filters:
+      - obstacles
+      - inflation
+      - tunnel
+      obstacles:
+        plugin: easynav_costmap_maps_manager/CostmapMapsManager/ObstaclesFilter
+        min_height: 0.05
+      inflation:
+        plugin: easynav_costmap_maps_manager/CostmapMapsManager/InflationFilter
+        inflation_radius: 0.60
+        cost_scaling_factor: 6.0
+      tunnel:
+        plugin: easynav_tunnel/TunnelCostmapFilter
+        package: tunnel_nav_ros
+        tunnels_file: config/tunnels.yaml
+        block_covered_bores: true
+        clear_obstacles: false
+        paint:
+          margin: 0.0
+          lead_in: 0.0
+          lead_out: 0.0
+/**/localizer_node:
+  ros__parameters:
+    use_sim_time: false
+    localizer_types:
+    - tf
+    tf:
+      plugin: easynav_tunnel/TfLocalizer
+      freq: 50.0
+      rt_freq: 50.0
+/**/planner_node:
+  ros__parameters:
+    use_sim_time: false
+    planner_types:
+    - costmap
+    costmap:
+      freq: 5.0
+      plugin: easynav_costmap_planner/CostmapPlanner
+      cost_factor: 10.0
+      continuous_replan: true
+/**/controller_node:
+  ros__parameters:
+    use_sim_time: false
+    use_cmd_vel_stamped: false
+    robot_limits:
+      max_linear_vel: 1.0
+      min_linear_vel: -1.0
+      max_angular_vel: 3.0
+      max_linear_acc: 3.5
+      max_linear_decel: 4.5
+      max_angular_acc: 5.0
+      max_angular_decel: 6.0
+    controller_types:
+    - omni
+    omni:
+      plugin: easynav_tunnel/OmniPursuitController
+      freq: 50.0
+      rt_freq: 50.0
+      lookahead_dist: 0.40
+      min_lookahead_dist: 0.3
+      max_lookahead_dist: 0.45
+      lookahead_time: 0.40
+      use_velocity_scaled_lookahead_dist: true
+      max_lateral_vel: 0.8
+      max_lateral_acc: 3.5
+      k_lateral: 1.8
+      k_heading: 2.2
+      slow_radius: 0.9
+      min_speed_scale: 0.3
+      lateral_deadband: 0.01
+      xy_goal_tolerance: 0.06
+      yaw_goal_tolerance: 0.1
+      heading_mode: path
+/**/recovery_node:
+  ros__parameters:
+    use_sim_time: false
+    recovery_manager:
+      plugin: easynav_diagnostic_recovery/DiagnosticRecoveryManager
+      safety_reflex_types:
+      - collision
+      collision:
+        plugin: easynav_diagnostic_recovery/CollisionSafetyReflex
+        brake_acc: 1.5
+        safety_margin: 0.08
+      evaluator_types:
+      - controller_stuck
+      controller_stuck:
+        plugin: easynav_diagnostic_recovery/ControllerStuckEvaluator
+      mitigation_types:
+      - cancel_mission
+      cancel_mission:
+        plugin: easynav_diagnostic_recovery/CancelMissionRecovery
+        priority: 2000

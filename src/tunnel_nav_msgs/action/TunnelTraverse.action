@@ -1,0 +1,22 @@
+# Drive the robot through one bore and stop on the far side.
+#
+# The node does the whole job: it navigates to the gate with Nav2, folds the
+# gimbal if the roof is low, locks a trajectory, tracks it with the tunnel
+# controller and hands control back at the exit. Aborts (and reports why) when a
+# precondition stops holding -- it never "tries and hopes".
+string tunnel_id  # 隧道标识
+bool reverse  # 是否交换两端通行方向
+float32 speed_scale            # 0.5 .. 1.0, fractions of the planned speed; 0 = 1.0  # 参考速度比例
+float32 lateral_tolerance      # m, default from params  # 允许横偏（米）
+---
+bool success  # 是否成功
+string message  # 可读的状态或原因
+float32 elapsed  # 耗时（秒）
+float32 distance  # 距离（米）
+---
+string state                   # mirror of TunnelStatus.state  # 所处阶段
+float32 progress  # 进度
+float32 remaining  # 剩余路程（米）
+float32 lateral_error  # 有符号横向偏差（米）
+float32 heading_error  # 航向偏差（弧度）
+float32 speed  # 参考速度（米每秒）

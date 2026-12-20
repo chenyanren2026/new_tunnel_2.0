@@ -1,0 +1,130 @@
+--- a/src/core/utils/system_ctrl/autopilot_client/include/communication.hpp
++++ b/src/core/utils/system_ctrl/autopilot_client/include/communication.hpp
+@@ -86,6 +86,7 @@
+     void stop() {
+         running_ = false;
+         if (recv_thread_.joinable()) {
++            shutdown(sockfd_, SHUT_RD);
+             recv_thread_.join();
+         }
+     }
+@@ -124,12 +125,13 @@
+ 
+         while (running_) {
+             ssize_t recv_len = recvfrom(
+-                sockfd_, &data, sizeof(PilotData), 0, (struct sockaddr*)&sender_addr, &addr_len);
++                sockfd_, &data, sizeof(PilotData), MSG_TRUNC, (struct sockaddr*)&sender_addr, &addr_len);
+ 
++            if (!running_) break;
+             if (recv_len == sizeof(PilotData) && callback_)
+                 callback_(data, "");
+             else
+-                callback_(data, strerror(errno));
++                callback_(PilotData{}, recv_len < 0 ? strerror(errno) : "Invalid PilotData length");
+         }
+     }
+ 
+--- a/src/core/utils/system_ctrl/autopilot_client/src/component.cpp
++++ b/src/core/utils/system_ctrl/autopilot_client/src/component.cpp
+@@ -1,4 +1,6 @@
+ #include <cstdint>
++#include <mutex>
++#include <optional>
+ #include <eigen3/Eigen/Dense>
+ #include <eigen3/Eigen/src/Core/Matrix.h>
+ #include <rclcpp/logging.hpp>
+@@ -50,6 +52,7 @@
+         register_output("/autopilot/chassis/velocity", auto_pilot_velocity_);
+         register_output("/autopilot/diagnosis", pilot_diagnostics_, PilotDiag::OFFLINE);
+ 
++        auto_pilot_velocity_->setZero();
+         std::string send_init_errmsg;
+         if (!communication_.startSending(&send_init_errmsg)) {
+             RCLCPP_FATAL(
+@@ -113,6 +116,22 @@
+             state_data_limiter_.reset(state_data_update_cycles_);
+         }
+ 
++        // Publish the complete vector and update the watchdog on the control thread.
++        std::unique_lock lock(command_mutex_, std::try_to_lock);
++        if (lock && pending_) {
++            const auto packet = *pending_;
++            pending_.reset();
++            lock.unlock();
++            if (packet.pilot_valid) {
++                *auto_pilot_velocity_ << packet.chassis_vel[0], packet.chassis_vel[1],
++                    packet.chassis_vel[2], 1.0;
++                pilot_data_watchdog_.reset(100);
++            } else {
++                auto_pilot_velocity_->setZero();
++            }
++            *pilot_diagnostics_ = packet.current_nav_mode == NavMode::SLAM
++                ? PilotDiag::SLAMING : packet.pilot_state;
++        }
+         if (pilot_data_watchdog_.tick()) {
+             RCLCPP_WARN(get_logger(), "No valid pilot data received, resetting velocity to zero.");
+             *auto_pilot_velocity_ << 0.0, 0.0, 0.0, 0.0;
+@@ -125,19 +144,13 @@
+             RCLCPP_ERROR(get_logger(), "Error receiving pilot data: %s", error_msg.c_str());
+             return;
+         }
+-        if (pilotData.pilot_valid) {
+-            *auto_pilot_velocity_ << pilotData.chassis_vel[0], pilotData.chassis_vel[1],
+-                pilotData.chassis_vel[2], 1.0;
+-        }
+-
+-        *pilot_diagnostics_ = pilotData.pilot_state;
+-        if (pilotData.current_nav_mode == NavMode::SLAM)
+-            *pilot_diagnostics_ = PilotDiag::SLAMING;
+-
+-        pilot_data_watchdog_.reset(100);
++        std::lock_guard lock(command_mutex_);
++        pending_ = pilotData;
+     }
+ 
+ private:
++    std::mutex command_mutex_;
++    std::optional<PilotData> pending_;
+     Communication communication_;
+ 
+     rmcs_utility::TickTimer pilot_data_watchdog_;
+--- a/src/core/utils/system_ctrl/rmcs_core/src/controller/chassis/chassis_controller.cpp
++++ b/src/core/utils/system_ctrl/rmcs_core/src/controller/chassis/chassis_controller.cpp
+@@ -30,6 +30,7 @@
+         get_parameter("angular_velocity_limit", angular_velocity_limit_);
+         get_parameter("autopilot_spin_velocity_default", autopilot_spin_velocity_default);
+ 
++        get_parameter_or("easynav_chassis", easynav_chassis_, false);
+         following_velocity_controller_.output_max = angular_velocity_limit_;
+         following_velocity_controller_.output_min = -angular_velocity_limit_;
+         translational_velocity_max = translational_velocity_limit_;
+@@ -160,6 +161,21 @@
+     }
+ 
+     void update_velocity_control() {
++        if (easynav_chassis_ && *mode_ == rmcs_msgs::ChassisMode::AUTO_PILOT) {
++            auto& target = chassis_control_velocity_->vector;
++            target.setZero();
++            if (!auto_pilot_velocity_.ready() || (*auto_pilot_velocity_)[3] != 1.0
++                || !auto_pilot_velocity_->allFinite()
++                || !std::isfinite(translational_velocity_max)
++                || !std::isfinite(angular_velocity_max))
++                return;
++            target = auto_pilot_velocity_->head<3>();
++            const double speed = std::hypot(target.x(), target.y());
++            if (speed > translational_velocity_max)
++                target.head<2>() *= translational_velocity_max / speed;
++            target.z() = std::clamp(target.z(), -angular_velocity_max, angular_velocity_max);
++            return;
++        }
+         if (*mode_ == rmcs_msgs::ChassisMode::AUTO_PILOT && auto_pilot_velocity_.ready()
+             && (*auto_pilot_velocity_)[3] != 0) {
+             Eigen::Vector2d autopilot_velocity_xy = auto_pilot_velocity_->head<2>();
+@@ -275,6 +291,7 @@
+     // Maximum control velocities
+     double translational_velocity_max = 10.0;
+     double angular_velocity_max = 14.0;
++    bool easynav_chassis_ = false;
+     double autopilot_spin_velocity_default = 2.0;
+ 
+     InputInterface<Eigen::Vector2d> joystick_right_;

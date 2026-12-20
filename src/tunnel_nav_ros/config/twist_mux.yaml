@@ -1,0 +1,43 @@
+# twist_mux arbitration for the tunnel stack.
+#
+# Nav2 keeps publishing at a fixed rate even when it is idle (velocity_smoother
+# holds the last command, collision_monitor forwards it), so a tunnel node that
+# simply published /cmd_vel would be fought for the bus 20 times a second. The
+# tunnel node therefore publishes /cmd_vel_tunnel, Nav2 publishes /cmd_vel_nav,
+# and this mux picks one: while the tunnel node is streaming it wins.
+#
+# Required one-line change on the Nav2 side (docs/INTEGRATION.md, section 3):
+#   collision_monitor: cmd_vel_out: cmd_vel_nav      # was cmd_vel
+#
+# Install: sudo apt install ros-$ROS_DISTRO-twist-mux
+/**/twist_mux:
+  ros__parameters:
+    use_sim_time: false
+    # Jazzy's twist_mux defaults to TwistStamped. The tunnel node, Nav2's
+    # default controller output and the base driver here all use plain Twist.
+    use_stamped: false
+    # The mux output topic is fixed at cmd_vel_out; tunnel_nav.launch.py remaps
+    # it to cmd_vel. Setting "cmd_vel_out" here would do nothing.
+    topics:
+      tunnel:
+        topic: cmd_vel_tunnel
+        timeout: 0.5
+        priority: 100
+      nav:
+        topic: cmd_vel_nav
+        timeout: 0.5
+        priority: 10
+    locks:
+      estop:
+        topic: e_stop
+        timeout: 0.0
+        priority: 255
+      # tunnel_nav refreshes this at its 50 Hz control rate from the moment it
+      # reaches the gate until the exit sequence is over. Priority 50 is above
+      # Nav2 (10) but below the tunnel commands (100), so Nav2 is locked out
+      # while the tunnel controller still owns the bus. If the node dies the
+      # 0.5 s timeout releases the lock.
+      tunnel:
+        topic: tunnel_lock
+        timeout: 0.5
+        priority: 50

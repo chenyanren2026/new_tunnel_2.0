@@ -1,0 +1,11 @@
+<class_libraries>
+  <library path="easynav_tunnel">
+    <class name="easynav_tunnel/TunnelCostmapFilter" type="easynav::TunnelCostmapFilter" base_class_type="easynav::CostmapFilter">
+      <description>
+      Repaints the inside of the field bores with navigable costs and erases the
+      lethal cells their roofs project onto the global costmap. Must be the last
+      filter in the maps manager's list, after ObstacleFilter and InflationFilter.
+      </description>
+    </class>
+  </library>
+</class_libraries>

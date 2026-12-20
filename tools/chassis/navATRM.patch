@@ -1,0 +1,210 @@
+--- a/src/autopilot_server/include/communication.hpp
++++ b/src/autopilot_server/include/communication.hpp
+@@ -3,6 +3,8 @@
+ #include <arpa/inet.h>
+ #include <atomic>
+ #include <cstring>
++#include <cmath>
++#include <geometry_msgs/msg/twist.hpp>
+ #include <functional>
+ #include <string>
+ #include <sys/socket.h>
+@@ -27,6 +29,29 @@
+ struct PilotData {
+   double chassis_vel[3]; // x, y, w
+ };
++// Matches reATRM autopilot_client/fields.hpp on the native little-endian ABI.
++// Keep the original three-double datagram for legacy deployments.
++struct TunnelPilotData {
++  uint8_t pilot_valid = 1;
++  uint8_t reserved[7]{};
++  double chassis_vel[3]{};
++  uint8_t pilot_state = 3;      // PilotDiag::READY
++  uint8_t current_nav_mode = 2; // NavMode::UNKNOWN
++  uint8_t trailing[6]{};
++};
++static_assert(sizeof(TunnelPilotData) == 40);
++
++inline TunnelPilotData makeTunnelPacket(const geometry_msgs::msg::Twist &msg) {
++  TunnelPilotData packet{};
++  if (std::isfinite(msg.linear.x) && std::isfinite(msg.linear.y) &&
++      std::isfinite(msg.angular.z)) {
++    packet.chassis_vel[0] = msg.linear.x;
++    packet.chassis_vel[1] = msg.linear.y;
++    packet.chassis_vel[2] = msg.angular.z;
++  }
++  return packet;
++}
++
+ class Communication {
+ public:
+   Communication() : sockfd_(-1), running_(false) {}
+@@ -71,11 +96,13 @@
+   void stop() {
+     running_ = false;
+     if (recv_thread_.joinable()) {
++      shutdown(sockfd_, SHUT_RD);
+       recv_thread_.join();
+     }
+   }
+ 
+-  bool sendPilotData(const PilotData &data, const std::string &ip,
++  template <typename Packet>
++  bool sendPilotData(const Packet &data, const std::string &ip,
+                      uint16_t port) {
+     int send_sock = socket(AF_INET, SOCK_DGRAM, 0);
+     if (send_sock < 0) {
+@@ -88,7 +115,7 @@
+     dest_addr.sin_port = htons(port);
+     dest_addr.sin_addr.s_addr = inet_addr(ip.c_str());
+ 
+-    ssize_t sent = sendto(send_sock, &data, sizeof(PilotData), 0,
++    ssize_t sent = sendto(send_sock, &data, sizeof(Packet), 0,
+                           (struct sockaddr *)&dest_addr, sizeof(dest_addr));
+ 
+     if (sent < 0) {
+@@ -96,7 +123,7 @@
+     }
+ 
+     close(send_sock);
+-    return sent == sizeof(PilotData);
++    return sent == sizeof(Packet);
+   }
+ 
+ private:
+--- a/src/autopilot_server/launch/autopilot_server_launch.py
++++ b/src/autopilot_server/launch/autopilot_server_launch.py
+@@ -101,7 +101,9 @@
+                 output="screen",
+                 respawn=use_respawn,
+                 respawn_delay=2.0,
+-                parameters=[configured_params],
++                parameters=[configured_params, {
++                    "easynav_chassis": LaunchConfiguration("easynav_chassis"),
++                }],
+                 arguments=["--ros-args", "--log-level", log_level],
+             ),
+             Node(
+@@ -184,6 +186,7 @@
+     ld = LaunchDescription()
+ 
+     # Declare the launch options
++    ld.add_action(DeclareLaunchArgument("easynav_chassis", default_value="false"))
+     ld.add_action(declare_namespace_cmd)
+     ld.add_action(declare_use_sim_time_cmd)
+     ld.add_action(declare_robot_name_cmd)
+--- a/src/autopilot_server/src/autopilot_server.cpp
++++ b/src/autopilot_server/src/autopilot_server.cpp
+@@ -41,12 +41,15 @@
+         this->get_parameter("cmd_vel_topic").as_string(), 10,
+         std::bind(&AutopilotServer::cmd_vel_callback, this,
+                   std::placeholders::_1));
+-    cmd_spin_sub_ =
++    tunnel_mode_ = declare_parameter<bool>("easynav_chassis", false);
++    if (!tunnel_mode_) {
++      cmd_spin_sub_ =
+         this->create_subscription<autopilot_interfaces::msg::VelStamped>(
+             "autopilot/decision/spin", 10,
+             [this](const autopilot_interfaces::msg::VelStamped::SharedPtr msg) {
+               last_cmd_spin_msg_ = msg;
+             });
++    }
+ 
+     if (!communication_.startReceiving(
+             state_data_receiving_host_, state_data_receiving_port_,
+@@ -80,6 +83,15 @@
+   }
+ 
+   void cmd_vel_callback(const geometry_msgs::msg::Twist msg) {
++    if (tunnel_mode_) {
++      const auto packet = makeTunnelPacket(msg);
++      if (!communication_.sendPilotData(packet, pilot_data_sending_host_,
++                                        pilot_data_sending_port_)) {
++        RCLCPP_ERROR(get_logger(), "Failed to send chassis velocity");
++      }
++      return;
++    }
++
+     PilotData pilot_data;
+     pilot_data.chassis_vel[0] = msg.linear.x;
+     pilot_data.chassis_vel[1] = msg.linear.y;
+@@ -109,6 +121,7 @@
+ 
+   autopilot_interfaces::msg::VelStamped::SharedPtr last_cmd_spin_msg_;
+ 
++  bool tunnel_mode_ = false;
+   std::string pilot_data_sending_host_;
+   int pilot_data_sending_port_;
+   std::string state_data_receiving_host_;
+--- a/src/pb2025_nav_bringup/launch/bringup_launch.py
++++ b/src/pb2025_nav_bringup/launch/bringup_launch.py
+@@ -200,6 +200,8 @@
+                     "use_composition": use_composition,
+                     "use_respawn": use_respawn,
+                     "use_easynav": use_easynav,
++                    "easynav_driver_frame": LaunchConfiguration(
++                        "easynav_driver_frame", default="gimbal_yaw"),
+                     "container_name": "nav2_container",
+                 }.items(),
+             ),
+--- a/src/pb2025_nav_bringup/launch/navigation_launch.py
++++ b/src/pb2025_nav_bringup/launch/navigation_launch.py
+@@ -136,7 +136,11 @@
+                     # bringup_launch already pushes the robot namespace.
+                     "namespace": "",
+                     "use_sim_time": use_sim_time,
+-                    "driver_frame": "gimbal_yaw",
++                    "driver_frame": LaunchConfiguration(
++                        "easynav_driver_frame", default="gimbal_yaw"),
++                    "params_file": PathJoinSubstitution(
++                        [tunnel_share, "config", "tunnel_nav.param.yaml"]
++                    ),
+                     "stack_params": PathJoinSubstitution(
+                         [tunnel_share, "config", "easynav_navatrm.yaml"]
+                     ),
+--- a/src/pb2025_nav_bringup/launch/rm_navigation_reality_launch.py
++++ b/src/pb2025_nav_bringup/launch/rm_navigation_reality_launch.py
+@@ -43,6 +43,7 @@
+     use_composition = LaunchConfiguration("use_composition")
+     use_respawn = LaunchConfiguration("use_respawn")
+     rviz_config_file = LaunchConfiguration("rviz_config_file")
++    use_easynav = LaunchConfiguration("use_easynav")
+     use_joy = LaunchConfiguration("use_joy")
+     use_robot_state_pub = LaunchConfiguration("use_robot_state_pub")
+     use_rviz = LaunchConfiguration("use_rviz")
+@@ -159,6 +160,8 @@
+         # NOTE: This startup file is only used when the navigation module is standalone
+         condition=IfCondition(use_robot_state_pub),
+         launch_arguments={
++            "easynav_chassis": use_easynav,
++            "params_file": params_file,
+             "namespace": namespace,
+             "use_sim_time": use_sim_time,
+         }.items(),
+@@ -188,6 +191,8 @@
+         launch_arguments={
+             "namespace": namespace,
+             "slam": slam,
++            "use_easynav": use_easynav,
++            "easynav_driver_frame": "chassis",
+             "map": map_yaml_file,
+             "prior_pcd_file": prior_pcd_file,
+             "use_sim_time": use_sim_time,
+@@ -211,6 +216,7 @@
+     ld = LaunchDescription()
+ 
+     # Declare the launch options
++    ld.add_action(DeclareLaunchArgument("use_easynav", default_value="false"))
+     ld.add_action(declare_namespace_cmd)
+     ld.add_action(declare_slam_cmd)
+     ld.add_action(declare_world_cmd)
+--- a/src/pb2025_nav_bringup/launch/robot_state_publisher_launch.py
++++ b/src/pb2025_nav_bringup/launch/robot_state_publisher_launch.py
+@@ -72,6 +72,7 @@
+                     "use_sim_time": use_sim_time,
+                     "robot_name": robot_name,
+                     "use_rviz": "False",
++                    "easynav_chassis": LaunchConfiguration("easynav_chassis", default="false"),
+                 }.items(),
+             ),
+         ]

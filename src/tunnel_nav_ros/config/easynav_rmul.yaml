@@ -1,0 +1,118 @@
+# RMUL MuJoCo profile for the raised-plate test fixture.
+system_node:
+  ros__parameters:
+    use_sim_time: true
+    map_frame: map
+    odom_frame: odom
+    robot_frame: chassis
+    robot_footprint_frame: chassis
+    world_frame: map
+    tf_prefix: ''
+    robot_geometry:
+      radius: 0.33
+      inscribed_radius: 0.3
+      height: 0.302
+    position_tolerance: 0.12
+    height_tolerance: 10000.0
+    angle_tolerance: 3.141592653589793  # Continuous spin goals complete at any yaw.
+    use_real_time: false
+    rt_freq: 200.0
+    freq: 200.0
+    spin_time_rt: 0.001
+    spin_time_nort: 0.001
+    safety:
+      mode: false
+sensors_node:
+  ros__parameters:
+    use_sim_time: true
+    forget_time: 0.5
+maps_manager_node:
+  ros__parameters:
+    use_sim_time: true
+    map_types:
+    - costmap
+    costmap:
+      rt_freq: 10.0
+      freq: 10.0
+      plugin: easynav_costmap_maps_manager/CostmapMapsManager
+      package: tunnel_infantry_sim
+      map_path_file: maps/rmul_2027.yaml
+      filters: [inflation, tunnel]
+
+      inflation:
+        plugin: easynav_costmap_maps_manager/CostmapMapsManager/InflationFilter
+        inflation_radius: 0.4
+        cost_scaling_factor: 6.0
+      tunnel:
+        plugin: easynav_tunnel/TunnelCostmapFilter
+        package: tunnel_nav_ros
+        tunnels_file: config/tunnels_rmul_sim.yaml
+        enabled: true
+        clear_obstacles: false
+        paint:
+          width_scale: 1.0
+          margin: 0.02
+          lead_in: 0.0
+          lead_out: 0.0
+          axis_band: 0.035
+        cost:
+          axis: 0
+          edge: 160
+localizer_node:
+  ros__parameters:
+    use_sim_time: true
+    localizer_types:
+    - tf
+    tf:
+      plugin: easynav_tunnel/TfLocalizer
+      freq: 50.0
+      rt_freq: 50.0
+planner_node:
+  ros__parameters:
+    use_sim_time: true
+    planner_types:
+    - costmap
+    costmap:
+      freq: 4.0
+      plugin: easynav_tunnel/StraightCostmapPlanner
+      cost_factor: 4.0
+      continuous_replan: true
+controller_node:
+  ros__parameters:
+    use_sim_time: true
+    use_cmd_vel_stamped: false
+    robot_limits:
+      max_linear_vel: 1.8
+      min_linear_vel: -1.8
+      max_angular_vel: 3.0
+      max_linear_decel: 4.5
+      max_angular_decel: 6.0
+      max_linear_acc: 3.5
+      max_angular_acc: 5.0
+    controller_types:
+    - omni
+    omni:
+      plugin: easynav_tunnel/OmniPursuitController
+      freq: 50.0
+      rt_freq: 50.0
+      lookahead_dist: 0.55
+      min_lookahead_dist: 0.3
+      max_lookahead_dist: 0.6
+      lookahead_time: 0.35
+      use_velocity_scaled_lookahead_dist: true
+      max_lateral_vel: 1.5
+      max_lateral_acc: 3.5
+      k_lateral: 3.0
+      k_heading: 4.0
+      slow_radius: 0.9
+      goal_brake_accel: 0.9
+      min_speed_scale: 0.12
+      lateral_deadband: 0.01
+      xy_goal_tolerance: 0.06
+      yaw_goal_tolerance: 0.1
+      heading_mode: spin
+      spin_rate: 1.6  # rad/s outside the tunnel approach and crossing
+      continuous_spin: true
+      tunnels_file: config/tunnels_rmul_sim.yaml
+      folded_half_length: 0.29  # chassis_collision in the RMUL MuJoCo model
+      folded_half_width: 0.33

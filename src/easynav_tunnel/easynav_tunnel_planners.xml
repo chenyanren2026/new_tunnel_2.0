@@ -1,0 +1,7 @@
+<library path="straight_costmap_planner">
+  <class name="easynav_tunnel/StraightCostmapPlanner"
+         type="easynav::StraightCostmapPlanner"
+         base_class_type="easynav::PlannerMethodBase">
+    <description>Prefer a clear straight segment and fall back to costmap A*.</description>
+  </class>
+</library>
